@@ -89,11 +89,11 @@
     <div id="status">Initializing voice module...</div>
 
     <div>
-      <button id="startButton" onclick="startListening()">
+      <button id="startButton" onclick="startListening">
         🎙 START LISTENING
       </button>
 
-      <button id="stopButton" onclick="stopListening()" disabled>
+      <button id="stopButton" onclick="stopListening" disabled>
         STOP
       </button>
     </div>
@@ -135,6 +135,7 @@
     if (!SpeechAPI) {
       status.textContent =
         "Speech recognition is not supported in this browser.";
+
       startButton.disabled = true;
     } else {
       recognition = new SpeechAPI();
@@ -161,7 +162,8 @@
             text: transcript
           }, "*");
 
-          status.textContent = "Speech sent to J.A.R.V.I.S.";
+          status.textContent =
+            "Speech sent to J.A.R.V.I.S.";
         } else {
           status.textContent =
             "Speech recognized. Open this page from J.A.R.V.I.S. to send commands.";
@@ -200,6 +202,9 @@
         recognition.stop();
       }
     }
+
+    startButton.addEventListener("click", startListening);
+    stopButton.addEventListener("click", stopListening);
   </script>
 
   <script type="module">
@@ -232,6 +237,8 @@
       if (currentAudio) {
         currentAudio.pause();
         currentAudio.currentTime = 0;
+        currentAudio.onended = null;
+        currentAudio.onerror = null;
         currentAudio = null;
       }
 
@@ -265,52 +272,222 @@
         tts = null;
         loadButton.disabled = false;
 
-        updateStatus("Voice loading error: " + error.message);
+        updateStatus(
+          "Voice loading error: " + error.message
+        );
+
         throw error;
       }
+    }
+
+    // Divide long responses into natural speech segments.
+    function splitIntoChunks(text) {
+      const sentences = text.match(
+        /[^.!?]+[.!?]+|[^.!?]+$/g
+      ) || [text];
+
+      const chunks = [];
+      let current = "";
+
+      for (const sentence of sentences) {
+        const cleaned = sentence.trim();
+
+        if (!cleaned) continue;
+
+        if (
+          current &&
+          (current.length + cleaned.length > 180)
+        ) {
+          chunks.push(current.trim());
+          current = "";
+        }
+
+        current += (current ? " " : "") + cleaned;
+      }
+
+      if (current.trim()) {
+        chunks.push(current.trim());
+      }
+
+      return chunks;
+    }
+
+    async function generateChunk(text, requestId) {
+      const engine = await loadIsabella();
+
+      if (requestId !== requestNumber) {
+        return null;
+      }
+
+      const audio = await engine.generate(text, {
+        voice: "bf_isabella"
+      });
+
+      if (requestId !== requestNumber) {
+        return null;
+      }
+
+      return audio.toBlob();
     }
 
     async function speakIsabella(text) {
       if (!text || typeof text !== "string") return;
 
-      const thisRequest = ++requestNumber;
+      stopAudio();
 
-      try {
-        const engine = await loadIsabella();
+      const thisRequest = requestNumber;
+      const chunks = splitIntoChunks(text);
 
-        if (thisRequest !== requestNumber) return;
+      if (!chunks.length) return;
 
-        updateStatus("Generating Isabella's speech...");
+      let nextIndex = 0;
+      let preparedBlob = null;
+      let generating = false;
+      let playbackActive = false;
+      let finished = false;
 
-        const audio = await engine.generate(text, {
-          voice: "bf_isabella"
-        });
+      updateStatus("Preparing Isabella's speech...");
 
-        if (thisRequest !== requestNumber) return;
-
-        const blob = audio.toBlob();
-
-        if (currentAudioUrl) {
-          URL.revokeObjectURL(currentAudioUrl);
+      // Generate the next segment in the background.
+      async function prepareNext() {
+        if (
+          generating ||
+          finished ||
+          nextIndex >= chunks.length ||
+          thisRequest !== requestNumber
+        ) {
+          return;
         }
 
-        currentAudioUrl = URL.createObjectURL(blob);
-        currentAudio = new Audio(currentAudioUrl);
+        generating = true;
 
-        currentAudio.onended = () => {
+        const chunk = chunks[nextIndex];
+        nextIndex++;
+
+        try {
+          const blob = await generateChunk(
+            chunk,
+            thisRequest
+          );
+
+          if (thisRequest !== requestNumber) return;
+
+          preparedBlob = blob;
+
+        } catch (error) {
+          console.error("Speech generation error:", error);
+
           if (thisRequest === requestNumber) {
-            updateStatus("Isabella is ready.");
+            finished = true;
+            updateStatus(
+              "Speech generation error: " + error.message
+            );
+          }
+
+          return;
+
+        } finally {
+          generating = false;
+        }
+
+        if (thisRequest === requestNumber) {
+          if (!playbackActive) {
+            playPrepared();
+          }
+        }
+      }
+
+      // Play a prepared segment.
+      async function playPrepared() {
+        if (
+          playbackActive ||
+          finished ||
+          thisRequest !== requestNumber
+        ) {
+          return;
+        }
+
+        if (!preparedBlob) {
+          if (generating) return;
+
+          if (nextIndex < chunks.length) {
+            prepareNext();
+            return;
+          }
+
+          finished = true;
+          updateStatus("Isabella is ready.");
+          return;
+        }
+
+        const blob = preparedBlob;
+        preparedBlob = null;
+
+        const audioUrl = URL.createObjectURL(blob);
+        const audioElement = new Audio(audioUrl);
+
+        currentAudioUrl = audioUrl;
+        currentAudio = audioElement;
+        playbackActive = true;
+
+        audioElement.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+
+          if (currentAudio === audioElement) {
+            currentAudio = null;
+            currentAudioUrl = null;
+          }
+
+          playbackActive = false;
+
+          if (thisRequest !== requestNumber) return;
+
+          playPrepared();
+        };
+
+        audioElement.onerror = () => {
+          URL.revokeObjectURL(audioUrl);
+
+          if (currentAudio === audioElement) {
+            currentAudio = null;
+            currentAudioUrl = null;
+          }
+
+          playbackActive = false;
+
+          if (thisRequest === requestNumber) {
+            finished = true;
+            updateStatus("Audio playback error.");
           }
         };
 
-        updateStatus("Isabella is speaking...");
+        updateStatus(
+          "Isabella is speaking... (" +
+          (nextIndex) + "/" + chunks.length + ")"
+        );
 
-        await currentAudio.play();
+        try {
+          await audioElement.play();
 
-      } catch (error) {
-        console.error("Isabella TTS error:", error);
-        updateStatus("Isabella playback error: " + error.message);
+          // Prepare the next segment while this one plays.
+          if (nextIndex < chunks.length) {
+            prepareNext();
+          }
+
+        } catch (error) {
+          console.error("Audio playback error:", error);
+
+          if (thisRequest === requestNumber) {
+            finished = true;
+            updateStatus(
+              "Playback error: " + error.message
+            );
+          }
+        }
       }
+
+      // Generate the first segment immediately.
+      prepareNext();
     }
 
     loadButton.addEventListener("click", async () => {
