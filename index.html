@@ -115,13 +115,17 @@
 
         result.textContent = transcript;
 
-        // Send recognized words to the parent JARVIS page.
-        window.parent.postMessage({
-          type: "JARVIS_TRANSCRIPT",
-          text: transcript
-        }, "*");
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({
+            type: "JARVIS_TRANSCRIPT",
+            text: transcript
+          }, "*");
 
-        status.textContent = "Speech recognized.";
+          status.textContent = "Speech sent to J.A.R.V.I.S.";
+        } else {
+          status.textContent =
+            "Speech recognized. Open this page from J.A.R.V.I.S. to send commands.";
+        }
       };
 
       recognition.onerror = (event) => {
