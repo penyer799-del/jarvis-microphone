@@ -7,9 +7,7 @@
   <title>Isabella Voice Module</title>
 
   <style>
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
@@ -80,14 +78,8 @@
       cursor: pointer;
     }
 
-    button:hover {
-      background: #17466b;
-    }
-
-    button:disabled {
-      opacity: .5;
-      cursor: not-allowed;
-    }
+    button:hover { background: #17466b; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
 
     .secondary {
       border-color: #31506b;
@@ -134,7 +126,6 @@
     const testButton = document.getElementById("testButton");
     const stopButton = document.getElementById("stopButton");
 
-    const PARENT_ORIGIN = "https://penyer799-del.github.io";
     const VOICE = "bf_isabella";
 
     let engine = null;
@@ -144,10 +135,8 @@
     let currentObjectUrl = null;
     let speechRequest = 0;
 
-    function isEmbedded() {
-      return window.parent !== window;
-    }
-
+    // Send status to the REYNA parent window.
+    // The parent verifies the sender's origin and iframe identity.
     function report(message, state = "loading") {
       statusElement.textContent = message;
 
@@ -159,15 +148,16 @@
         text: message
       };
 
-      if (isEmbedded()) {
-        window.parent.postMessage(payload, PARENT_ORIGIN);
+      if (window.parent !== window) {
+        window.parent.postMessage(payload, "*");
       }
 
       if (window.opener && !window.opener.closed) {
-        window.opener.postMessage(payload, PARENT_ORIGIN);
+        window.opener.postMessage(payload, "*");
       }
     }
 
+    // Load Kokoro only once.
     async function loadVoice() {
       if (isReady && engine) {
         report("Isabella is ready.", "ready");
@@ -183,7 +173,10 @@
           loadButton.disabled = true;
           testButton.disabled = true;
 
-          report("Downloading Isabella's voice model. Please wait...", "loading");
+          report(
+            "Downloading Isabella's voice model. Please wait...",
+            "loading"
+          );
 
           engine = await KokoroTTS.from_pretrained(
             "onnx-community/Kokoro-82M-v1.0-ONNX",
@@ -213,7 +206,10 @@
           loadButton.textContent = "RETRY LOADING";
           testButton.disabled = true;
 
-          report("Unable to load Isabella's voice: " + error.message, "error");
+          report(
+            "Unable to load Isabella's voice: " + error.message,
+            "error"
+          );
 
           return false;
         }
@@ -222,6 +218,7 @@
       return loadingPromise;
     }
 
+    // Stop current speech.
     function stopSpeaking() {
       speechRequest++;
 
@@ -239,6 +236,7 @@
       report("Speech interrupted.", "ready");
     }
 
+    // Divide long answers into natural speech sections.
     function splitText(text, maxLength = 220) {
       const sentences = String(text)
         .replace(/\s+/g, " ")
@@ -271,23 +269,17 @@
         throw new Error("Isabella's voice has not finished loading.");
       }
 
-      if (requestId !== speechRequest) {
-        return null;
-      }
+      if (requestId !== speechRequest) return null;
 
       const result = await engine.generate(text, {
         voice: VOICE
       });
 
-      if (requestId !== speechRequest) {
-        return null;
-      }
+      if (requestId !== speechRequest) return null;
 
       const blob = await result.toBlob();
 
-      if (requestId !== speechRequest) {
-        return null;
-      }
+      if (requestId !== speechRequest) return null;
 
       return URL.createObjectURL(blob);
     }
@@ -398,17 +390,13 @@
       }
     }
 
+    // Only accept commands from the actual parent or opener window.
     function handleMessage(event) {
-      const allowedOrigin =
-        event.origin === PARENT_ORIGIN;
+      const fromParent = event.source === window.parent;
+      const fromOpener = window.opener &&
+                         event.source === window.opener;
 
-      const allowedSource =
-        event.source === window.parent ||
-        event.source === window.opener;
-
-      if (!allowedOrigin || !allowedSource) {
-        return;
-      }
+      if (!fromParent && !fromOpener) return;
 
       const data = event.data || {};
 
@@ -417,8 +405,7 @@
       }
 
       if (data.type === "JARVIS_SPEAK") {
-        const text = data.text || data.message || "";
-        speak(text);
+        speak(data.text || data.message || "");
       }
 
       if (data.type === "JARVIS_STOP_VOICE") {
@@ -436,13 +423,15 @@
       }
 
       if (isReady) {
-        speak("Hello. I am Isabella, the voice assistant connected to Reyna. It is a pleasure to speak with you.");
+        speak(
+          "Hello. I am Isabella, the voice assistant connected to Reyna. It is a pleasure to speak with you."
+        );
       }
     });
 
     stopButton.addEventListener("click", stopSpeaking);
 
-    // Optional microphone transcription for standalone testing.
+    // Microphone transcription support.
     const SpeechRecognition =
       window.SpeechRecognition ||
       window.webkitSpeechRecognition;
@@ -459,16 +448,15 @@
       };
 
       recognition.onresult = event => {
-        const transcript =
-          event.results[0][0].transcript;
+        const transcript = event.results[0][0].transcript;
 
         report("Heard: " + transcript, "ready");
 
-        if (isEmbedded()) {
+        if (window.parent !== window) {
           window.parent.postMessage({
             type: "JARVIS_TRANSCRIPT",
             text: transcript
-          }, PARENT_ORIGIN);
+          }, "*");
         }
       };
 
@@ -477,8 +465,8 @@
       };
     }
 
-    // IMPORTANT:
-    // Do not report "ready" here. The model is not loaded yet.
+    // Wait for REYNA to send the load command.
+    // Do not announce READY before the model actually loads.
     report("Isabella's voice module is ready to connect.", "loading");
   </script>
 </body>
