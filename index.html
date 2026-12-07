@@ -4,7 +4,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>J.A.R.V.I.S. Microphone</title>
+  <title>J.A.R.V.I.S. Voice Module</title>
+
   <style>
     body {
       margin: 0;
@@ -24,6 +25,7 @@
       border: 1px solid #36baff66;
       border-radius: 16px;
       box-sizing: border-box;
+      box-shadow: 0 0 30px #36baff18;
     }
 
     h1 {
@@ -31,7 +33,10 @@
       letter-spacing: 4px;
     }
 
-    p { color: #9bb5cc; line-height: 1.5; }
+    p {
+      color: #9bb5cc;
+      line-height: 1.5;
+    }
 
     button {
       padding: 14px 22px;
@@ -49,7 +54,11 @@
       cursor: not-allowed;
     }
 
-    #status { color: #8cecff; margin: 20px 0; }
+    #status {
+      color: #8cecff;
+      margin: 20px 0;
+      min-height: 24px;
+    }
 
     #result {
       min-height: 60px;
@@ -58,25 +67,56 @@
       border-radius: 9px;
       overflow-wrap: anywhere;
     }
+
+    .section {
+      margin-top: 24px;
+      padding-top: 15px;
+      border-top: 1px solid #36baff33;
+    }
+
+    .small {
+      font-size: 12px;
+      color: #7895ad;
+    }
   </style>
 </head>
 
 <body>
   <main>
     <h1>J.A.R.V.I.S.</h1>
-    <p>VOICE RECOGNITION MODULE</p>
+    <p>VOICE RECOGNITION & SYNTHESIS MODULE</p>
 
-    <div id="status">Initializing...</div>
+    <div id="status">Initializing voice module...</div>
 
-    <button id="startButton" onclick="startListening()">
-      🎙 START LISTENING
-    </button>
+    <div>
+      <button id="startButton" onclick="startListening()">
+        🎙 START LISTENING
+      </button>
 
-    <button id="stopButton" onclick="stopListening()" disabled>
-      STOP
-    </button>
+      <button id="stopButton" onclick="stopListening()" disabled>
+        STOP
+      </button>
+    </div>
 
     <p id="result">Your recognized speech will appear here.</p>
+
+    <div class="section">
+      <h3 style="color:#8cecff;">ISABELLA TTS</h3>
+      <p>British English • Kokoro AI Voice</p>
+
+      <button id="loadVoiceButton">
+        LOAD ISABELLA'S VOICE
+      </button>
+
+      <button id="testVoiceButton" disabled>
+        TEST VOICE
+      </button>
+
+      <p class="small">
+        The voice model runs locally in your browser.
+        Initial loading may take a while.
+      </p>
+    </div>
   </main>
 
   <script>
@@ -160,6 +200,156 @@
         recognition.stop();
       }
     }
+  </script>
+
+  <script type="module">
+    import { KokoroTTS } from
+      "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
+
+    const status = document.getElementById("status");
+    const loadButton = document.getElementById("loadVoiceButton");
+    const testButton = document.getElementById("testVoiceButton");
+
+    let tts = null;
+    let currentAudio = null;
+    let currentAudioUrl = null;
+    let requestNumber = 0;
+
+    function updateStatus(message) {
+      status.textContent = message;
+
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage({
+          type: "JARVIS_VOICE_STATUS",
+          text: message
+        }, "*");
+      }
+    }
+
+    function stopAudio() {
+      requestNumber++;
+
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio.currentTime = 0;
+        currentAudio = null;
+      }
+
+      if (currentAudioUrl) {
+        URL.revokeObjectURL(currentAudioUrl);
+        currentAudioUrl = null;
+      }
+    }
+
+    async function loadIsabella() {
+      if (tts) return tts;
+
+      loadButton.disabled = true;
+      updateStatus("Loading Isabella's voice model...");
+
+      try {
+        tts = await KokoroTTS.from_pretrained(
+          "onnx-community/Kokoro-82M-v1.0-ONNX",
+          {
+            dtype: "q8",
+            device: "wasm"
+          }
+        );
+
+        testButton.disabled = false;
+        updateStatus("Isabella's voice is ready.");
+
+        return tts;
+
+      } catch (error) {
+        tts = null;
+        loadButton.disabled = false;
+
+        updateStatus("Voice loading error: " + error.message);
+        throw error;
+      }
+    }
+
+    async function speakIsabella(text) {
+      if (!text || typeof text !== "string") return;
+
+      const thisRequest = ++requestNumber;
+
+      try {
+        const engine = await loadIsabella();
+
+        if (thisRequest !== requestNumber) return;
+
+        updateStatus("Generating Isabella's speech...");
+
+        const audio = await engine.generate(text, {
+          voice: "bf_isabella"
+        });
+
+        if (thisRequest !== requestNumber) return;
+
+        const blob = audio.toBlob();
+
+        if (currentAudioUrl) {
+          URL.revokeObjectURL(currentAudioUrl);
+        }
+
+        currentAudioUrl = URL.createObjectURL(blob);
+        currentAudio = new Audio(currentAudioUrl);
+
+        currentAudio.onended = () => {
+          if (thisRequest === requestNumber) {
+            updateStatus("Isabella is ready.");
+          }
+        };
+
+        updateStatus("Isabella is speaking...");
+
+        await currentAudio.play();
+
+      } catch (error) {
+        console.error("Isabella TTS error:", error);
+        updateStatus("Isabella playback error: " + error.message);
+      }
+    }
+
+    loadButton.addEventListener("click", async () => {
+      try {
+        await loadIsabella();
+      } catch (error) {
+        console.error(error);
+      }
+    });
+
+    testButton.addEventListener("click", () => {
+      speakIsabella(
+        "Hello. I am Isabella, your personal assistant. How may I help you today?"
+      );
+    });
+
+    window.addEventListener("message", (event) => {
+      if (event.source !== window.opener) return;
+
+      const data = event.data;
+
+      if (!data || typeof data !== "object") return;
+
+      if (
+        data.type === "JARVIS_SPEAK" &&
+        typeof data.text === "string"
+      ) {
+        speakIsabella(data.text);
+      }
+
+      if (data.type === "JARVIS_STOP_VOICE") {
+        stopAudio();
+        updateStatus("Voice playback stopped.");
+      }
+    });
+
+    window.addEventListener("beforeunload", stopAudio);
+
+    updateStatus("Voice module ready. Load Isabella to begin.");
   </script>
 </body>
 </html>
