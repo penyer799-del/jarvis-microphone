@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>REYNA - Isabella Voice Module</title>
+  <title>Isabella Voice Module</title>
 
   <style>
     * {
@@ -16,41 +16,72 @@
       min-height: 100vh;
       display: grid;
       place-items: center;
-      background: #050b16;
-      color: #e6f6ff;
-      font-family: Arial, sans-serif;
       padding: 20px;
+      background: #050b16;
+      color: #e6f5ff;
+      font-family: Arial, sans-serif;
     }
 
-    main {
-      width: min(100%, 480px);
-      padding: 28px;
+    .panel {
+      width: min(440px, 100%);
+      padding: 30px;
       text-align: center;
       background: #0b1628;
-      border: 1px solid #36baff66;
-      border-radius: 16px;
-      box-shadow: 0 0 30px #36baff18;
+      border: 1px solid #183653;
+      border-radius: 22px;
+      box-shadow: 0 0 45px #0878b522;
     }
 
     h1 {
+      margin: 0 0 8px;
       color: #8cecff;
       letter-spacing: 4px;
     }
 
-    p {
-      color: #9bb5cc;
+    .subtitle {
+      color: #91a9bd;
+      font-size: 13px;
+      margin-bottom: 28px;
+    }
+
+    .orb {
+      width: 115px;
+      height: 115px;
+      margin: 0 auto 25px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #d9fbff, #36baff 35%, #07528c 70%, #06152b);
+      box-shadow: 0 0 35px #36baff88;
+      animation: pulse 3s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 25px #36baff66; }
+      50% { transform: scale(1.06); box-shadow: 0 0 45px #36baffaa; }
+    }
+
+    .status {
+      min-height: 42px;
+      margin: 15px 0 22px;
+      color: #8cecff;
+      font-size: 14px;
       line-height: 1.5;
     }
 
     button {
-      padding: 14px 22px;
-      margin: 8px;
+      width: 100%;
+      padding: 14px;
+      margin: 7px 0;
       border: 1px solid #36baff;
-      border-radius: 9px;
-      background: #12365a;
-      color: #8cecff;
+      border-radius: 10px;
+      background: #102b45;
+      color: #e6f5ff;
+      font-weight: bold;
+      letter-spacing: 1px;
       cursor: pointer;
-      font-size: 14px;
+    }
+
+    button:hover {
+      background: #17466b;
     }
 
     button:disabled {
@@ -58,238 +89,103 @@
       cursor: not-allowed;
     }
 
-    #status {
-      color: #8cecff;
-      margin: 20px 0;
-      min-height: 42px;
+    .secondary {
+      border-color: #31506b;
+      background: #101d2d;
+    }
+
+    .note {
+      margin-top: 20px;
+      color: #718da5;
+      font-size: 11px;
       line-height: 1.5;
-    }
-
-    #result {
-      min-height: 60px;
-      padding: 14px;
-      background: #071426;
-      border-radius: 9px;
-      overflow-wrap: anywhere;
-    }
-
-    .section {
-      margin-top: 24px;
-      padding-top: 15px;
-      border-top: 1px solid #36baff33;
-    }
-
-    .small {
-      font-size: 12px;
-      color: #7895ad;
-    }
-
-    .online {
-      color: #70ffb0 !important;
     }
   </style>
 </head>
 
 <body>
-  <main>
-    <h1>REYNA</h1>
-    <p>VOICE RECOGNITION & SYNTHESIS MODULE</p>
+  <main class="panel">
+    <div class="orb"></div>
 
-    <div id="status">Starting Isabella's voice module...</div>
+    <h1>ISABELLA</h1>
+    <div class="subtitle">REYNA VOICE MODULE</div>
 
-    <div>
-      <button id="startButton">
-        🎙 START LISTENING
-      </button>
-
-      <button id="stopButton" disabled>
-        STOP
-      </button>
+    <div id="status" class="status">
+      Voice module is ready to connect.
     </div>
 
-    <p id="result">Your recognized speech will appear here.</p>
+    <button id="loadButton">LOAD ISABELLA'S VOICE</button>
+    <button id="testButton" disabled>TEST VOICE</button>
+    <button id="stopButton" class="secondary">STOP SPEAKING</button>
 
-    <div class="section">
-      <h3 style="color:#8cecff;">ISABELLA TTS</h3>
-      <p>British English • Kokoro AI Voice</p>
-
-      <button id="loadVoiceButton">
-        LOAD / RELOAD VOICE
-      </button>
-
-      <button id="testVoiceButton" disabled>
-        TEST VOICE
-      </button>
-
-      <p class="small">
-        Isabella loads automatically when this page opens.
-        Keep this page open while using REYNA so her voice stays ready.
-      </p>
+    <div class="note">
+      Powered by Kokoro TTS · British female voice
+      <br>
+      Keep this page open while using REYNA.
     </div>
   </main>
-
-  <script>
-    const SpeechAPI =
-      window.SpeechRecognition ||
-      window.webkitSpeechRecognition;
-
-    let recognition = null;
-    let active = false;
-
-    const status = document.getElementById("status");
-    const result = document.getElementById("result");
-    const startButton = document.getElementById("startButton");
-    const stopButton = document.getElementById("stopButton");
-
-    function sendTranscript(text) {
-      if (window.opener && !window.opener.closed) {
-        window.opener.postMessage({
-          type: "JARVIS_TRANSCRIPT",
-          text: text
-        }, "*");
-      }
-    }
-
-    if (!SpeechAPI) {
-      status.textContent =
-        "Speech recognition is not supported in this browser.";
-
-      startButton.disabled = true;
-    } else {
-      recognition = new SpeechAPI();
-      recognition.lang = "en-US";
-      recognition.continuous = false;
-      recognition.interimResults = false;
-
-      recognition.onstart = () => {
-        active = true;
-        status.textContent = "Listening...";
-        startButton.disabled = true;
-        stopButton.disabled = false;
-      };
-
-      recognition.onresult = (event) => {
-        const transcript =
-          event.results[0][0].transcript;
-
-        result.textContent = transcript;
-        sendTranscript(transcript);
-
-        if (window.opener && !window.opener.closed) {
-          status.textContent = "Speech sent to REYNA.";
-        } else {
-          status.textContent =
-            "Speech recognized. Open this page from REYNA to send commands.";
-        }
-      };
-
-      recognition.onerror = (event) => {
-        status.textContent =
-          "Microphone error: " + event.error;
-      };
-
-      recognition.onend = () => {
-        active = false;
-        startButton.disabled = false;
-        stopButton.disabled = true;
-
-        if (status.textContent === "Listening...") {
-          status.textContent = "Ready.";
-        }
-      };
-    }
-
-    startButton.addEventListener("click", () => {
-      if (!recognition || active) return;
-
-      try {
-        recognition.start();
-      } catch (error) {
-        status.textContent =
-          "Could not start: " + error.message;
-      }
-    });
-
-    stopButton.addEventListener("click", () => {
-      if (recognition && active) {
-        recognition.stop();
-      }
-    });
-  </script>
 
   <script type="module">
     import { KokoroTTS } from
       "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js";
 
-    const status = document.getElementById("status");
-    const loadButton = document.getElementById("loadVoiceButton");
-    const testButton = document.getElementById("testVoiceButton");
+    const statusElement = document.getElementById("status");
+    const loadButton = document.getElementById("loadButton");
+    const testButton = document.getElementById("testButton");
+    const stopButton = document.getElementById("stopButton");
 
-    let tts = null;
+    const PARENT_ORIGIN = "https://penyer799-del.github.io";
+    const VOICE = "bf_isabella";
+
+    let engine = null;
     let loadingPromise = null;
-
+    let isReady = false;
     let currentAudio = null;
-    let currentAudioUrl = null;
+    let currentObjectUrl = null;
+    let speechRequest = 0;
 
-    let requestNumber = 0;
+    function isEmbedded() {
+      return window.parent !== window;
+    }
 
-    function notifyParent(message, state) {
+    function report(message, state = "loading") {
+      statusElement.textContent = message;
+
+      const payload = {
+        type: "JARVIS_VOICE_STATUS",
+        status: state,
+        state: state,
+        message: message,
+        text: message
+      };
+
+      if (isEmbedded()) {
+        window.parent.postMessage(payload, PARENT_ORIGIN);
+      }
+
       if (window.opener && !window.opener.closed) {
-        window.opener.postMessage({
-          type: "JARVIS_VOICE_STATUS",
-          text: message,
-          message: message,
-          status: state,
-          state: state
-        }, "*");
+        window.opener.postMessage(payload, PARENT_ORIGIN);
       }
     }
 
-    function updateStatus(message, state = "ready") {
-      status.textContent = message;
-
-      status.classList.toggle(
-        "online",
-        state === "ready" || state === "speaking"
-      );
-
-      notifyParent(message, state);
-    }
-
-    function stopAudio() {
-      requestNumber++;
-
-      if (currentAudio) {
-        currentAudio.pause();
-        currentAudio.currentTime = 0;
-        currentAudio.onended = null;
-        currentAudio.onerror = null;
-        currentAudio = null;
+    async function loadVoice() {
+      if (isReady && engine) {
+        report("Isabella is ready.", "ready");
+        return true;
       }
-
-      if (currentAudioUrl) {
-        URL.revokeObjectURL(currentAudioUrl);
-        currentAudioUrl = null;
-      }
-    }
-
-    // One shared loading promise prevents repeated model initialization.
-    async function loadIsabella() {
-      if (tts) return tts;
 
       if (loadingPromise) {
         return loadingPromise;
       }
 
-      loadButton.disabled = true;
-      updateStatus(
-        "Loading Isabella's voice model. This may take a little while the first time...",
-        "loading"
-      );
-
       loadingPromise = (async () => {
         try {
-          const engine = await KokoroTTS.from_pretrained(
+          loadButton.disabled = true;
+          testButton.disabled = true;
+
+          report("Downloading Isabella's voice model. Please wait...", "loading");
+
+          engine = await KokoroTTS.from_pretrained(
             "onnx-community/Kokoro-82M-v1.0-ONNX",
             {
               dtype: "q8",
@@ -297,58 +193,70 @@
             }
           );
 
-          tts = engine;
+          isReady = true;
+
+          loadButton.textContent = "VOICE LOADED";
           testButton.disabled = false;
 
-          updateStatus(
-            "Isabella is loaded and ready.",
-            "ready"
-          );
+          report("Isabella is ready.", "ready");
 
-          return tts;
+          return true;
 
         } catch (error) {
-          tts = null;
+          console.error("Voice loading error:", error);
 
-          updateStatus(
-            "Voice loading error: " + error.message,
-            "error"
-          );
-
-          throw error;
-
-        } finally {
+          engine = null;
+          isReady = false;
           loadingPromise = null;
+
           loadButton.disabled = false;
+          loadButton.textContent = "RETRY LOADING";
+          testButton.disabled = true;
+
+          report("Unable to load Isabella's voice: " + error.message, "error");
+
+          return false;
         }
       })();
 
       return loadingPromise;
     }
 
-    // Keep sentence-sized chunks so the first sentence can start sooner.
-    function splitIntoChunks(text) {
-      const sentences = text.match(
-        /[^.!?]+[.!?]+|[^.!?]+$/g
-      ) || [text];
+    function stopSpeaking() {
+      speechRequest++;
+
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio.currentTime = 0;
+        currentAudio = null;
+      }
+
+      if (currentObjectUrl) {
+        URL.revokeObjectURL(currentObjectUrl);
+        currentObjectUrl = null;
+      }
+
+      report("Speech interrupted.", "ready");
+    }
+
+    function splitText(text, maxLength = 220) {
+      const sentences = String(text)
+        .replace(/\s+/g, " ")
+        .match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [String(text)];
 
       const chunks = [];
       let current = "";
 
       for (const sentence of sentences) {
-        const cleaned = sentence.trim();
+        const part = sentence.trim();
+        if (!part) continue;
 
-        if (!cleaned) continue;
-
-        if (
-          current &&
-          current.length + cleaned.length > 180
-        ) {
+        if ((current + " " + part).length > maxLength && current) {
           chunks.push(current.trim());
-          current = "";
+          current = part;
+        } else {
+          current += (current ? " " : "") + part;
         }
-
-        current += (current ? " " : "") + cleaned;
       }
 
       if (current.trim()) {
@@ -358,229 +266,220 @@
       return chunks;
     }
 
-    async function generateChunk(text, requestId) {
-      const engine = await loadIsabella();
+    async function generateAudio(text, requestId) {
+      if (!isReady || !engine) {
+        throw new Error("Isabella's voice has not finished loading.");
+      }
 
-      if (requestId !== requestNumber) {
+      if (requestId !== speechRequest) {
         return null;
       }
 
-      const audio = await engine.generate(text, {
-        voice: "bf_isabella"
+      const result = await engine.generate(text, {
+        voice: VOICE
       });
 
-      if (requestId !== requestNumber) {
+      if (requestId !== speechRequest) {
         return null;
       }
 
-      return audio.toBlob();
-    }
+      const blob = await result.toBlob();
 
-    async function speakIsabella(text) {
-      if (!text || typeof text !== "string") return;
-
-      stopAudio();
-
-      const thisRequest = requestNumber;
-      const chunks = splitIntoChunks(text);
-
-      if (!chunks.length) return;
-
-      let nextIndex = 0;
-      let preparedBlob = null;
-      let generating = false;
-      let playbackActive = false;
-      let finished = false;
-
-      updateStatus("Preparing Isabella's reply...", "speaking");
-
-      async function prepareNext() {
-        if (
-          generating ||
-          finished ||
-          nextIndex >= chunks.length ||
-          thisRequest !== requestNumber
-        ) {
-          return;
-        }
-
-        generating = true;
-
-        const chunk = chunks[nextIndex];
-        nextIndex++;
-
-        try {
-          const blob = await generateChunk(
-            chunk,
-            thisRequest
-          );
-
-          if (thisRequest !== requestNumber) return;
-
-          preparedBlob = blob;
-
-        } catch (error) {
-          console.error("Speech generation error:", error);
-
-          if (thisRequest === requestNumber) {
-            finished = true;
-
-            updateStatus(
-              "Speech generation error: " + error.message,
-              "error"
-            );
-          }
-
-          return;
-
-        } finally {
-          generating = false;
-        }
-
-        if (
-          thisRequest === requestNumber &&
-          !playbackActive
-        ) {
-          playPrepared();
-        }
+      if (requestId !== speechRequest) {
+        return null;
       }
 
-      async function playPrepared() {
-        if (
-          playbackActive ||
-          finished ||
-          thisRequest !== requestNumber
-        ) {
+      return URL.createObjectURL(blob);
+    }
+
+    async function playAudio(url, requestId) {
+      if (!url || requestId !== speechRequest) {
+        if (url) URL.revokeObjectURL(url);
+        return;
+      }
+
+      return new Promise((resolve, reject) => {
+        const audio = new Audio(url);
+
+        currentAudio = audio;
+        currentObjectUrl = url;
+
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+
+          if (currentAudio === audio) {
+            currentAudio = null;
+            currentObjectUrl = null;
+          }
+
+          resolve();
+        };
+
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+
+          if (currentAudio === audio) {
+            currentAudio = null;
+            currentObjectUrl = null;
+          }
+
+          reject(new Error("Audio playback failed."));
+        };
+
+        if (requestId !== speechRequest) {
+          audio.pause();
+          URL.revokeObjectURL(url);
+          resolve();
           return;
         }
 
-        if (!preparedBlob) {
-          if (generating) return;
+        audio.play().catch(error => {
+          URL.revokeObjectURL(url);
 
-          if (nextIndex < chunks.length) {
-            prepareNext();
+          if (currentAudio === audio) {
+            currentAudio = null;
+            currentObjectUrl = null;
+          }
+
+          reject(error);
+        });
+      });
+    }
+
+    async function speak(text) {
+      const cleanText = String(text || "").trim();
+
+      if (!cleanText) return;
+
+      if (!isReady || !engine) {
+        report("Please wait. Isabella's voice is still loading.", "loading");
+        return;
+      }
+
+      const requestId = ++speechRequest;
+      const chunks = splitText(cleanText);
+
+      report("Isabella is speaking...", "speaking");
+
+      try {
+        let nextAudioPromise = null;
+
+        for (let i = 0; i < chunks.length; i++) {
+          if (requestId !== speechRequest) return;
+
+          const audioUrl = nextAudioPromise
+            ? await nextAudioPromise
+            : await generateAudio(chunks[i], requestId);
+
+          if (requestId !== speechRequest) {
+            if (audioUrl) URL.revokeObjectURL(audioUrl);
             return;
           }
 
-          finished = true;
-          updateStatus("Isabella is ready.", "ready");
-          return;
+          if (i + 1 < chunks.length) {
+            nextAudioPromise = generateAudio(chunks[i + 1], requestId);
+          } else {
+            nextAudioPromise = null;
+          }
+
+          await playAudio(audioUrl, requestId);
         }
 
-        const blob = preparedBlob;
-        preparedBlob = null;
+        if (requestId === speechRequest) {
+          report("Isabella is ready.", "ready");
+        }
 
-        const audioUrl = URL.createObjectURL(blob);
-        const audioElement = new Audio(audioUrl);
+      } catch (error) {
+        console.error("Speech error:", error);
 
-        currentAudioUrl = audioUrl;
-        currentAudio = audioElement;
-        playbackActive = true;
-
-        audioElement.onended = () => {
-          URL.revokeObjectURL(audioUrl);
-
-          if (currentAudio === audioElement) {
-            currentAudio = null;
-            currentAudioUrl = null;
-          }
-
-          playbackActive = false;
-
-          if (thisRequest !== requestNumber) return;
-
-          playPrepared();
-        };
-
-        audioElement.onerror = () => {
-          URL.revokeObjectURL(audioUrl);
-
-          if (currentAudio === audioElement) {
-            currentAudio = null;
-            currentAudioUrl = null;
-          }
-
-          playbackActive = false;
-
-          if (thisRequest === requestNumber) {
-            finished = true;
-            updateStatus("Audio playback error.", "error");
-          }
-        };
-
-        updateStatus(
-          "Isabella is speaking... (" +
-          nextIndex + "/" + chunks.length + ")",
-          "speaking"
-        );
-
-        try {
-          await audioElement.play();
-
-          // Generate the following sentence while this one plays.
-          if (nextIndex < chunks.length) {
-            prepareNext();
-          }
-
-        } catch (error) {
-          console.error("Audio playback error:", error);
-
-          if (thisRequest === requestNumber) {
-            finished = true;
-
-            updateStatus(
-              "Playback error: " + error.message +
-              ". Click TEST VOICE once to allow audio playback.",
-              "error"
-            );
-          }
+        if (requestId === speechRequest) {
+          report("Speech error: " + error.message, "error");
         }
       }
-
-      // Start generating the first sentence immediately.
-      prepareNext();
     }
 
-    loadButton.addEventListener("click", async () => {
-      try {
-        await loadIsabella();
-      } catch (error) {
-        console.error(error);
+    function handleMessage(event) {
+      const allowedOrigin =
+        event.origin === PARENT_ORIGIN;
+
+      const allowedSource =
+        event.source === window.parent ||
+        event.source === window.opener;
+
+      if (!allowedOrigin || !allowedSource) {
+        return;
       }
-    });
 
-    testButton.addEventListener("click", () => {
-      speakIsabella(
-        "Hello. I am Isabella, your personal assistant. How may I help you today?"
-      );
-    });
+      const data = event.data || {};
 
-    window.addEventListener("message", (event) => {
-      if (event.source !== window.opener) return;
+      if (data.type === "JARVIS_LOAD_VOICE") {
+        loadVoice();
+      }
 
-      const data = event.data;
-
-      if (!data || typeof data !== "object") return;
-
-      if (
-        data.type === "JARVIS_SPEAK" &&
-        typeof data.text === "string"
-      ) {
-        speakIsabella(data.text);
+      if (data.type === "JARVIS_SPEAK") {
+        const text = data.text || data.message || "";
+        speak(text);
       }
 
       if (data.type === "JARVIS_STOP_VOICE") {
-        stopAudio();
-        updateStatus("Voice playback stopped.", "ready");
+        stopSpeaking();
+      }
+    }
+
+    window.addEventListener("message", handleMessage);
+
+    loadButton.addEventListener("click", loadVoice);
+
+    testButton.addEventListener("click", async () => {
+      if (!isReady) {
+        await loadVoice();
+      }
+
+      if (isReady) {
+        speak("Hello. I am Isabella, the voice assistant connected to Reyna. It is a pleasure to speak with you.");
       }
     });
 
-    window.addEventListener("beforeunload", stopAudio);
+    stopButton.addEventListener("click", stopSpeaking);
 
-    // Automatically begin loading as soon as the module opens.
-    loadIsabella().catch(error => {
-      console.error("Automatic voice loading failed:", error);
-    });
+    // Optional microphone transcription for standalone testing.
+    const SpeechRecognition =
+      window.SpeechRecognition ||
+      window.webkitSpeechRecognition;
+
+    if (SpeechRecognition) {
+      const recognition = new SpeechRecognition();
+
+      recognition.lang = "en-US";
+      recognition.continuous = false;
+      recognition.interimResults = false;
+
+      window.startIsabellaListening = () => {
+        recognition.start();
+      };
+
+      recognition.onresult = event => {
+        const transcript =
+          event.results[0][0].transcript;
+
+        report("Heard: " + transcript, "ready");
+
+        if (isEmbedded()) {
+          window.parent.postMessage({
+            type: "JARVIS_TRANSCRIPT",
+            text: transcript
+          }, PARENT_ORIGIN);
+        }
+      };
+
+      recognition.onerror = event => {
+        report("Microphone error: " + event.error, "error");
+      };
+    }
+
+    // IMPORTANT:
+    // Do not report "ready" here. The model is not loaded yet.
+    report("Isabella's voice module is ready to connect.", "loading");
   </script>
 </body>
 </html>
